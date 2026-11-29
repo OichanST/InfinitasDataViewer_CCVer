@@ -593,7 +593,7 @@
 		const tag = (label, title, tier) => tier ? `<span class="tag tier-${tierClass(tier)}" title="${esc(title)} ${esc(tier)}">${esc(label)}${esc(tier)}</span>` : "";
 		return `<div class="abilityRow">${tag("N", "ノマゲ", nomage)}${tag("H", "ハード", hard)}</div>`;
 	}
-	/** 一覧のレーダーの枠の右（地力タグの左）に出す「NOTES DENSITY」枠（平均ノーツ AVE・瞬間最大密度 MAX。PC のみ、スマホは CSS で隠す。2026-11-27。
+	/** 一覧のレーダーの枠の右（地力タグの左）に出す「NOTES DENSITY」枠（平均ノーツ AVE・瞬間最大密度 MAX。2026-11-27。スマホは 2026-11-29 から見出しなしの 2 行で地力タグの上に出す。
 	 *  最初は地力タグの右だったが、地力タグの無い譜面で空白ができるので 2026-11-29 に順番を入れ替えた） */
 	function densityMiniHtml(c) {
 		const d = c.density;
@@ -627,7 +627,7 @@
 			<div class="main">
 				<div class="title">${esc(c.title)}</div>
 				<div class="sub"><span><b>${esc(c.bpm)}</b> BPM</span><span><b>${c.notes}</b> NOTES</span></div>
-				${radarMiniHtml(c, densityMiniHtml(c) + abilityHtml(c))}
+				${radarMiniHtml(c, (densityMiniHtml(c) + abilityHtml(c)) && `<div class="radarSide">${densityMiniHtml(c) + abilityHtml(c)}</div>`)}
 			</div>
 			<div class="score">${score}</div>
 		</article>`;
