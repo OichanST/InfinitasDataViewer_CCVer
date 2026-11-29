@@ -593,7 +593,8 @@
 		const tag = (label, title, tier) => tier ? `<span class="tag tier-${tierClass(tier)}" title="${esc(title)} ${esc(tier)}">${esc(label)}${esc(tier)}</span>` : "";
 		return `<div class="abilityRow">${tag("N", "ノマゲ", nomage)}${tag("H", "ハード", hard)}</div>`;
 	}
-	/** 一覧の地力タグの右に出す「NOTES DENSITY」枠（平均ノーツ AVE・瞬間最大密度 MAX。PC のみ、スマホは CSS で隠す。2026-11-27） */
+	/** 一覧のレーダーの枠の右（地力タグの左）に出す「NOTES DENSITY」枠（平均ノーツ AVE・瞬間最大密度 MAX。PC のみ、スマホは CSS で隠す。2026-11-27。
+	 *  最初は地力タグの右だったが、地力タグの無い譜面で空白ができるので 2026-11-29 に順番を入れ替えた） */
 	function densityMiniHtml(c) {
 		const d = c.density;
 		if (!d) return "";
@@ -626,7 +627,7 @@
 			<div class="main">
 				<div class="title">${esc(c.title)}</div>
 				<div class="sub"><span><b>${esc(c.bpm)}</b> BPM</span><span><b>${c.notes}</b> NOTES</span></div>
-				${radarMiniHtml(c, (abilityHtml(c) || (c.density ? `<div class="abilityRow abEmpty"></div>` : "")) + densityMiniHtml(c))}
+				${radarMiniHtml(c, densityMiniHtml(c) + abilityHtml(c))}
 			</div>
 			<div class="score">${score}</div>
 		</article>`;
@@ -826,7 +827,7 @@
 			<div class="ddensBody">
 				<svg viewBox="0 0 ${W} ${H}" role="img" aria-label="1 秒ごとのノーツ数">${out.join("")}</svg>
 				<div class="ddensNums">
-					<div><span>平均ノーツ<small>(notes/sec)</small></span><b>${avg.toFixed(2).padStart(5, "0")}</b></div>
+					<div><span>平均ノーツ<small>(notes/sec)</small></span><b>${avg.toFixed(2)}</b></div>
 					<div><span>瞬間最大密度<small>(notes/sec)</small></span><b>${max}</b></div>
 				</div>
 			</div>
