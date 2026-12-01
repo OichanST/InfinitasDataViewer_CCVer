@@ -146,7 +146,7 @@ select { background: var(--panel); border: 1px solid var(--line); border-radius:
 .prTable th { color: var(--muted); font-weight: normal; font-size: 10px; text-align: right; padding: 2px 4px; }
 .prTable th:nth-child(2) { text-align: left; }
 .prTable td { padding: 3px 4px; border-top: 1px solid var(--line); text-align: right; white-space: nowrap; }
-.prTable tbody tr { cursor: pointer; } .prTable tbody tr:hover td { background: var(--panel2); }
+.prTable tbody tr[data-id] { cursor: pointer; } .prTable tbody tr[data-id]:hover td { background: var(--panel2); } /* 押して詳細が開く行（data-id あり）だけ。「該当なし」の行や楽曲データに無い譜面の行は押せないので付けない（2026-12-01） */
 .prTable .prTitle { text-align: left; max-width: 0; width: 100%; overflow: hidden; text-overflow: ellipsis; font-family: var(--title); }
 .prTable .lvb { display: inline-block; min-width: 2.6em; margin-right: 6px; color: var(--dc); font-family: var(--num); }
 .prTable .lvb small { color: var(--muted); font-size: 9px; margin-left: 2px; }
@@ -255,7 +255,7 @@ i.hcLamp { background: var(--h-lamp); } i.hcEx { background: var(--h-ex); }
 .abHead .tag { margin-left: 0; font-size: 12px; padding: 1px 6px; }
 .abHead b { font-family: var(--num); font-size: 15px; }
 .abBar { flex: 1; max-width: 360px; height: 8px; }
-.abBar span { cursor: default; }
+.bar.abBar span { cursor: default; } /* 押せないので指マークを出さない。後ろの .bar span（cursor: pointer）に負けないよう .bar を付けて強くする（2026-12-01） */
 .abTiles { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 4px; }
 @media (max-width: 900px) { .abTiles { grid-template-columns: repeat(3, minmax(0, 1fr)); } }
 @media (max-width: 520px) { .abTiles { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
