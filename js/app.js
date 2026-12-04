@@ -9,7 +9,7 @@
 	const cssKey = (s) => String(s).replace(/ /g, "_");
 	const PAGE = 150; // 一度に描画する行数（スクロールで追加）
 
-	const DEFAULT = { style: "SP", levels: [12], diffs: [], lamps: [], grades: [], q: "", sort: "level", dir: "asc", hideLocked: false, rival: "", rivalResult: "", view: "list", abMode: "nomage", fdOpen: "", recMode: "rate" };
+	const DEFAULT = { style: "SP", levels: [12], diffs: [], lamps: [], grades: [], q: "", sort: "level", dir: "asc", rival: "", rivalResult: "", view: "list", abMode: "nomage", abUnplayed: false, fdOpen: "", recMode: "rate" };
 	const state = {
 		id: "", guest: false,
 		music: null, rivals: [], // rivals: [{ id, csv: ドライブのスコア CSV }]
@@ -40,9 +40,9 @@
 		for (const [k, key] of [["q", "q"], ["sort", "sort"], ["dir", "dir"], ["rv", "rival"], ["rr", "rivalResult"], ["fo", "fdOpen"]]) {
 			if (p.has(k)) o[key] = p.get(k);
 		}
-		if (p.has("lock")) o.hideLocked = p.get("lock") === "0";
 		if (p.has("v")) o.view = { ab: "ability", fd: "folder", rd: "radar", rl: "rival", hs: "history" }[p.get("v")] || "list";
 		if (p.has("abm")) o.abMode = p.get("abm") === "hard" ? "hard" : "nomage";
+		if (p.has("abu")) o.abUnplayed = p.get("abu") === "1";
 		if (!["ability", "folder", "radar", "rival", "history"].includes(o.view)) o.view = "list";
 		if (o.abMode !== "hard") o.abMode = "nomage";
 		return toFilter(o);
@@ -58,7 +58,6 @@
 		if (f.q) p.set("q", f.q);
 		if (f.sort !== "level") p.set("sort", f.sort);
 		if (f.dir !== "asc") p.set("dir", f.dir);
-		if (f.hideLocked) p.set("lock", "0");
 		if (f.view === "rival" && f.rival) p.set("rv", f.rival);
 		if (f.view === "rival" && f.rivalResult) p.set("rr", f.rivalResult);
 		if (f.view === "ability") p.set("v", "ab");
@@ -68,6 +67,7 @@
 		if (f.view === "rival") p.set("v", "rl");
 		if (f.view === "folder" && f.fdOpen) p.set("fo", f.fdOpen);
 		if (f.abMode === "hard") p.set("abm", "hard");
+		if (f.view === "ability" && f.abUnplayed) p.set("abu", "1");
 		const url = new URL(location.href);
 		if (state.id) url.searchParams.set("id", state.id); else url.searchParams.delete("id");
 		url.hash = p.toString().replace(/%2C/g, ",");
@@ -485,6 +485,8 @@
 		$("#listView").hidden = isAb || f.view === "radar" || f.view === "history";
 		for (const b of $("#viewTabs").children) b.setAttribute("aria-selected", b.dataset.view === f.view);
 		for (const b of $("#abModeSeg").children) b.setAttribute("aria-checked", b.dataset.v === f.abMode);
+		$("#abUnplayed").setAttribute("aria-pressed", !!f.abUnplayed);
+		$("#abUnplayed").hidden = !!state.guest;
 		if (!isAb) return;
 		const groups = M.abilityGroups(state.charts, f.abMode);
 		const goal = M.ABILITY_GOAL[f.abMode]; // 一覧と同じく略さない（HARD CLEAR など）
@@ -492,12 +494,15 @@
 		const done = groups.reduce((n, g) => n + g.done, 0);
 		$("#abTotal").innerHTML = total && !state.guest ? `${esc(goal)} 以上 <b class="num">${done}</b> / <span class="num">${total}</span>` : "";
 		$("#abEmpty").hidden = total > 0;
-		$("#abCand").innerHTML = state.guest || !total ? "" : abCandHtml(M.abilityCandidates(state.charts, f.abMode), f.abMode, M.ABILITY_CAND_GOAL[f.abMode]);
-		$("#abGroups").innerHTML = groups.map((g) => {
+		// 「未プレイのみ」（2026-12-04）: 各段は NO PLAY の譜面だけを出し、無い段は隠す。「次に狙う」も隠す。段の達成数とバーは段の全譜面のまま
+		const unplayedOnly = f.abUnplayed && !state.guest;
+		$("#abCand").innerHTML = state.guest || !total || unplayedOnly ? "" : abCandHtml(M.abilityCandidates(state.charts, f.abMode), f.abMode, M.ABILITY_CAND_GOAL[f.abMode]);
+		const shown = groups.map((g) => ({ g, items: unplayedOnly ? g.items.filter((c) => c.lamp === "NO PLAY") : g.items })).filter((x) => x.items.length);
+		$("#abGroups").innerHTML = (unplayedOnly && total && !shown.length ? `<p class="empty">未プレイの譜面はありません。</p>` : "") + shown.map(({ g, items }) => {
 			const s = M.summarize(g.items);
 			const bar = state.guest ? "" : `<div class="bar abBar">${[...M.LAMPS].reverse().concat(M.LOCKED).filter((l) => s.lamps[l] > 0).map((l) =>
 				`<span style="flex:${s.lamps[l]};background:var(--l-${cssKey(l)})" title="${esc(l === M.LOCKED ? "未解禁" : M.LAMP_SHORT[l])}: ${s.lamps[l]}"></span>`).join("")}</div>`;
-			const tiles = g.items.map((c) => {
+			const tiles = items.map((c) => {
 				const lampName = c.lamp === M.LOCKED ? "未解禁" : c.lamp; // 一覧と同じく略さない（HARD CLEAR / EX HARD CLEAR など）
 				return `<button type="button" class="abTile L-${cssKey(c.lamp)}" data-id="${esc(c.id)}" style="--lc:var(--l-${cssKey(c.lamp)})" title="${esc(c.title)}${c.diff !== "A" ? ` (${M.DIFF_NAMES[c.diff]})` : ""}">
 					<span class="t">${esc(c.title)}${c.diff !== "A" ? `<span class="tag abDiff" style="--dc:var(--d-${c.diff})">${c.diff}</span>` : ""}</span>
@@ -671,8 +676,7 @@
 		$("#dirBtn").textContent = f.dir === "asc" ? "▲" : "▼";
 		$("#dirBtn").title = f.dir === "asc" ? "昇順（クリックで降順）" : "降順（クリックで昇順）";
 		if ($("#q").value !== f.q) $("#q").value = f.q;
-		$("#hideLocked").checked = f.hideLocked;
-		const n = [f.hideLocked, f.lamps.size, f.grades.size].filter(Boolean).length;
+		const n = [f.lamps.size, f.grades.size].filter(Boolean).length;
 		$("#moreCount").textContent = n || "";
 		for (const b of document.querySelectorAll("[data-preset]")) b.setAttribute("aria-pressed", sameSet(f.lamps, presetLamps(b.dataset.preset)));
 		// ライバル（並べ替えの「ライバルとの差順」とライバルの選択はライバルタブだけ）
@@ -966,6 +970,7 @@
 		});
 		$("#histBody").addEventListener("mouseleave", () => { const tip = $("#histBody .hcTip"); if (tip) tip.hidden = true; });
 		$("#abModeSeg").addEventListener("click", (e) => { const b = e.target.closest("button"); if (b) { f().abMode = b.dataset.v; state.abCandN = 10; apply(); } });
+		$("#abUnplayed").addEventListener("click", () => { f().abUnplayed = !f().abUnplayed; apply(); });
 		$("#abCand").addEventListener("click", (e) => {
 			if (e.target.closest(".abcHead")) { state.abCandOpen = !state.abCandOpen; e.currentTarget.querySelector(".abCand")?.classList.toggle("open", state.abCandOpen); return; }
 			if (e.target.closest(".abcMore")) { state.abCandN = (state.abCandN || 10) + 10; renderAbility(); return; }
@@ -1009,7 +1014,6 @@
 		$("#sort").addEventListener("change", (e) => { f().sort = e.target.value; apply(); });
 		$("#dirBtn").addEventListener("click", () => { f().dir = f().dir === "asc" ? "desc" : "asc"; apply(); });
 		$("#moreBtn").addEventListener("click", () => { const ex = $("#extra"); ex.hidden = !ex.hidden; $("#moreBtn").setAttribute("aria-expanded", !ex.hidden); });
-		$("#hideLocked").addEventListener("change", (e) => { f().hideLocked = e.target.checked; apply(); });
 		$("#rivalSel").addEventListener("change", (e) => { f().rival = e.target.value; apply(); });
 		$("#rivalResSeg").addEventListener("click", (e) => { const b = e.target.closest("button"); if (b) { f().rivalResult = b.dataset.v; apply(); } });
 		$("#rivalSum").addEventListener("click", (e) => { const b = e.target.closest("[data-rival]"); if (b) { f().rival = b.dataset.rival; apply(); } });

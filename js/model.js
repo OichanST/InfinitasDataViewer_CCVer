@@ -147,7 +147,6 @@ IV.model = (() => {
 			if (c.style !== f.style) return false;
 			if (f.levels.size && !f.levels.has(c.level)) return false;
 			if (f.diffs.size && !f.diffs.has(c.diff)) return false;
-			if (f.hideLocked && !c.open) return false;
 			if (except !== "lamp" && f.lamps.size && !f.lamps.has(c.lamp)) return false;
 			if (except !== "grade" && f.grades.size && !f.grades.has(c.grade)) return false;
 			if (f.rival && f.rivalResult) {
