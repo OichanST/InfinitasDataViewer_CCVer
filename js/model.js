@@ -321,9 +321,11 @@ IV.model = (() => {
 			}));
 	}
 
-	// 「次に狙う」の並べ方の重み（地力の低さ : プレー回数の少なさ）。2026-11-24 にユーザーと ST-R のデータで見比べて 2 : 1 に決めた
-	// （1 : 1 だと NO PLAY の地力 B・B+ が上位に多く上がってきた）
-	const CAND_WEIGHT_RANK = 2, CAND_WEIGHT_PLAYS = 1;
+	// 「次に狙う」の並べ方の重み（BP の近さ : 地力の低さ : プレー回数の少なさ）。2026-12-04 にユーザーと ST-R のデータで見比べて 2.5 : 2 : 1.5 に決めた
+	// （それまでは 地力 2 : 回数 1 で BP を見ておらず、遊び込んでいて BP が目安に近い譜面が下がり、避けがちな SOF-LAN 譜面が上がっていた）
+	const CAND_WEIGHT_BP = 2.5, CAND_WEIGHT_RANK = 2, CAND_WEIGHT_PLAYS = 1.5;
+	// SOF-LAN のある譜面（ノーツレーダーの SOF-LAN が 0 より大きい）は、回数の点を半分にする（練習にならないので避けている＝回数が少ないだけのため）
+	const CAND_SOFLAN_PLAYS = 0.5;
 
 	/** 候補の中での順位を 0〜1 の点にする（値が大きいほど 1 に近い。同じ値は平均の順位） */
 	function percentileScores(values) {
@@ -335,11 +337,12 @@ IV.model = (() => {
 	}
 
 	/**
-	 * 地力表の「次に狙う」候補。まだ目標（ノマゲ=CLEAR、ハード=HARD CLEAR）に届いていない譜面（ノマゲは未プレイの NO PLAY も入れる。
-	 * ハードは NO PLAY・FAILED を入れない。未解禁は入れない）を、
-	 * 「地力ランクの低さ」と「プレー回数の少なさ」を候補の中での順位の点（0〜1）にして 2 : 1 で平均し、高い順に並べる。
-	 * プレー回数の少ない譜面は「やっていないだけで、やれば取れるかもしれない」ので上げる（2026-11-24 ユーザー指定。NO PLAY は 0 回）。
-	 * 地力と個人差は同じランクなら同じに扱う。点が同じなら地力の低い順 → MISS COUNT の少ない順 → 曲名順。「未定」の譜面は入れない。
+	 * 地力表の「次に狙う」候補。まだ目標（ノマゲ=CLEAR、ハード=HARD CLEAR）に届いていない譜面（ハードは NO PLAY・FAILED を入れない。未解禁は入れない）を、
+	 * 「BP（MISS COUNT）の少なさ」「地力ランクの低さ」「プレー回数の少なさ」を候補の中での順位の点（0〜1）にして 2.5 : 2 : 1.5 で平均し、高い順に並べる。
+	 * BP の目安はハードなら 50、ノマゲなら 100（ユーザーの目安。並びは順位の点なので数字そのものは使わない）。
+	 * プレー回数の少ない譜面は「やっていないだけで、やれば取れるかもしれない」ので上げる（2026-11-24）。SOF-LAN のある譜面は回数の点を半分にする。
+	 * MISS COUNT の無い譜面（ノマゲの NO PLAY など）は同じ物差しで並べられないので入れない（2026-12-04 ユーザー指定）。
+	 * 地力と個人差は同じランクなら同じに扱う。点が同じなら MISS COUNT の少ない順 → 地力の低い順 → 曲名順。「未定」の譜面は入れない。
 	 * 戻り値: [{ c, tier, rank, plays, score }]
 	 */
 	function abilityCandidates(charts, mode) {
@@ -348,16 +351,20 @@ IV.model = (() => {
 		// ハードは NO PLAY・FAILED を入れない（先にイージーかノマゲを取るのが先。2026-11-26 ユーザー指定。ASSIST CLEAR は残す）
 		const minLamp = mode === "hard" ? LAMPS.indexOf("ASSIST CLEAR") : 0;
 		const rankOf = (t) => { const m = /^(?:地力|個人差)([SABCDEF]\+?)$/.exec(t); return m ? ABILITY_RANKS.indexOf(m[1]) : -1; };
-		const miss = (c) => (c.miss == null ? Infinity : c.miss);
 		const list = charts
-			.filter((c) => c.ability && c.open && c.lampIdx < goal && c.lampIdx >= minLamp)
+			.filter((c) => c.ability && c.open && c.lampIdx < goal && c.lampIdx >= minLamp && c.miss != null)
 			.map((c) => { const tier = String(c.ability[col] || "").trim(); return { c, tier, rank: rankOf(tier), plays: Number(c.plays) || 0 }; })
 			.filter((x) => x.rank >= 0);
-		// ABILITY_RANKS は上（S+）から並んでいるので、番号が大きいほど低いランク（＝点が高い）。回数は少ないほど点が高い
+		// ABILITY_RANKS は上（S+）から並んでいるので、番号が大きいほど低いランク（＝点が高い）。BP・回数は少ないほど点が高い
+		const bp = percentileScores(list.map((x) => -x.c.miss));
 		const low = percentileScores(list.map((x) => x.rank));
 		const few = percentileScores(list.map((x) => -x.plays));
-		list.forEach((x, i) => { x.score = (CAND_WEIGHT_RANK * low[i] + CAND_WEIGHT_PLAYS * few[i]) / (CAND_WEIGHT_RANK + CAND_WEIGHT_PLAYS); });
-		return list.sort((a, b) => b.score - a.score || b.rank - a.rank || miss(a.c) - miss(b.c) || collator.compare(sortTitle(a.c), sortTitle(b.c)));
+		const sum = CAND_WEIGHT_BP + CAND_WEIGHT_RANK + CAND_WEIGHT_PLAYS;
+		list.forEach((x, i) => {
+			const soflan = x.c.radar && Number(x.c.radar["SOF-LAN"]) > 0;
+			x.score = (CAND_WEIGHT_BP * bp[i] + CAND_WEIGHT_RANK * low[i] + CAND_WEIGHT_PLAYS * few[i] * (soflan ? CAND_SOFLAN_PLAYS : 1)) / sum;
+		});
+		return list.sort((a, b) => b.score - a.score || a.c.miss - b.c.miss || b.rank - a.rank || collator.compare(sortTitle(a.c), sortTitle(b.c)));
 	}
 
 	const RADAR_FIELDS = ["NOTES", "PEAK", "SCRATCH", "SOF-LAN", "CHARGE", "CHORD"];

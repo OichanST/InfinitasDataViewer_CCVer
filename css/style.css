@@ -231,8 +231,13 @@ i.hcLamp { background: var(--h-lamp); } i.hcEx { background: var(--h-ex); }
 .abcTable .abcPlay .abcN { display: inline-block; min-width: 2.2em; text-align: right; } /* 回数の桁が違っても「回」と日付の頭をそろえる */
 .abcTable .abcPlay small { font-size: 10px; color: var(--muted); margin-left: 1px; }
 .abcTable .abcPlay .muted { font-size: 11px; margin-left: 8px; }
-.abcMore { display: block; width: 100%; margin-top: 6px; padding: 4px; font-size: 12px; color: var(--muted); background: transparent; border: 1px dashed var(--line); border-radius: 6px; cursor: pointer; }
-.abcMore:hover { color: var(--text); border-color: var(--muted); }
+/* 「もっと見る」と「10 譜面に戻す」（2026-12-04）。並べて出し、もっと見るが広がる */
+.abcBtns { display: flex; gap: 6px; margin-top: 6px; }
+.abcMore, .abcLess { display: block; padding: 4px 10px; font-size: 12px; color: var(--muted); background: transparent; border: 1px dashed var(--line); border-radius: 6px; cursor: pointer; }
+.abcMore { flex: 1; }
+.abcLess { flex: 0 0 auto; }
+.abcBtns > :only-child { flex: 1; }
+.abcMore:hover, .abcLess:hover { color: var(--text); border-color: var(--muted); }
 /* スマホ: 上に曲名、下に地力・ランプ・MISS COUNT */
 @media (max-width: 640px) {
   .abcTable thead { display: none; }

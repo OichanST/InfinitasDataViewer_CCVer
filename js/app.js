@@ -454,7 +454,7 @@
 	}
 
 	// ---------- 地力表 ----------
-	/** 地力表の上の「次に狙う」欄。最初は10譜面、「もっと見る」で10譜面ずつ増やす（state.abCandN） */
+	/** 地力表の上の「次に狙う」欄。最初は10譜面、「もっと見る」で10譜面ずつ増やす（state.abCandN）。「10 譜面に戻す」で最初に戻す */
 	function abCandHtml(list, mode, goal) {
 		const n = state.abCandN || 10;
 		const head = mode === "hard" ? "H" : "N";
@@ -468,7 +468,10 @@
 			<td class="num">${c.miss == null ? "-" : c.miss}</td>
 			<td class="abcPlay">${c.plays ? `<span class="abcN">${c.plays}</span><small>回</small><span class="muted">${esc(playDay(c.lastPlay))}</span>` : "-"}</td>
 		</tr>`).join("");
-		const more = list.length > n ? `<button type="button" class="abcMore">もっと見る（残り ${list.length - n}）</button>` : "";
+		// 11 譜面以上出しているときは「10 譜面に戻す」も出す（2026-12-04）
+		const moreBtn = list.length > n ? `<button type="button" class="abcMore">もっと見る（残り ${list.length - n}）</button>` : "";
+		const lessBtn = n > 10 && list.length > 10 ? `<button type="button" class="abcLess">10 譜面に戻す</button>` : "";
+		const more = moreBtn || lessBtn ? `<div class="abcBtns">${moreBtn}${lessBtn}</div>` : "";
 		// スマホは見出しを押して開閉する（最初は閉じている。state.abCandOpen。PC は css で常に開いた見た目）
 		return `<section class="abCand${state.abCandOpen ? " open" : ""}"><div class="prRecHead abcHead">次に狙う</div>
 			${list.length ? `<table class="prTable abcTable"><thead><tr><th>譜面</th><th>${head}地力</th><th>ランプ</th><th>MISS COUNT</th><th>PLAY</th></tr></thead><tbody>${rows}</tbody></table>${more}`
@@ -966,6 +969,15 @@
 		$("#abCand").addEventListener("click", (e) => {
 			if (e.target.closest(".abcHead")) { state.abCandOpen = !state.abCandOpen; e.currentTarget.querySelector(".abCand")?.classList.toggle("open", state.abCandOpen); return; }
 			if (e.target.closest(".abcMore")) { state.abCandN = (state.abCandN || 10) + 10; renderAbility(); return; }
+			if (e.target.closest(".abcLess")) { // 10 譜面に戻し、「次に狙う」の枠が上の固定メニューに隠れていたら、メニューのすぐ下まで戻す
+				state.abCandN = 10; renderAbility();
+				const sec = $("#abCand .abCand");
+				// 固定メニュー（.top と、スマホのタブ #viewTabs）の下端
+				const covered = Math.max(0, ...[".top", "#viewTabs"].map((q) => { const el = $(q); return el && getComputedStyle(el).position === "sticky" ? el.getBoundingClientRect().bottom : 0; }));
+				const top = sec ? sec.getBoundingClientRect().top : covered;
+				if (top < covered) window.scrollBy(0, top - covered - 6);
+				return;
+			}
 			const tr = e.target.closest("tr[data-id]"); if (tr) openDetail(tr.dataset.id);
 		});
 		// フォルダ: 押すと中身を開く／閉じる、曲を押すと詳細
