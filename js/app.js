@@ -266,7 +266,7 @@
 	 * 日ごとの成果（ランプ更新・スコア更新の件数）の縦棒グラフ。遊んだ日だけを並べる（直近30日分、古い順）。
 	 * 色は dataviz スキルの既定パレット 1・2 番（ビューアの背景 #070f27 に対して検証済み）
 	 */
-	function histChartHtml(sessions, style) {
+	function histChartHtml(sessions, style, limit = 30) {
 		const days = new Map();
 		for (const s of sessions) {
 			if (s.baseline) continue;
@@ -279,7 +279,7 @@
 			}
 			days.set(k, d);
 		}
-		const list = [...days.values()].sort((a, b) => a.k.localeCompare(b.k)).slice(-30);
+		const list = [...days.values()].sort((a, b) => a.k.localeCompare(b.k)).slice(-limit);
 		if (!list.length) return "";
 		// 目盛りは 1・2・5 の倍数で4本前後
 		const max = Math.max(1, ...list.flatMap((d) => [d.lamp, d.ex]));
@@ -329,7 +329,8 @@
 		// 各回は見出し（日付・ランプ更新・スコア更新）だけを出し、押すと曲が開く（2026-11-19。スマホも 2026-11-27 から同じ）。
 		// 開いている回は state.hsOpen（回の at）で覚え、SP/DP の切り替えなどで描き直しても閉じない
 		state.hsOpen = state.hsOpen || new Set();
-		$("#histBody").innerHTML = histChartHtml(sessions, f.style) + sessions.map((s) => {
+		state.hmOpen = state.hmOpen || new Set(); // 開いている月（"2026-11"）
+		const sessionHtml = (s) => {
 			const when = `<span class="num">${dateText(s.at)}</span>`;
 			if (s.baseline) {
 				return `<section class="hSession" data-day="${dayKey(s.at)}"><h3>${when}<span class="muted">記録開始（${s.count} 譜面）。ここから先の変化を記録します</span></h3></section>`;
@@ -347,12 +348,42 @@
 				${list.length ? `<div style="overflow-x:auto"><table class="prTable hTable"><thead><tr><th>譜面</th><th>ランプ</th><th>DJ LEVEL</th><th>EX SCORE</th><th>MISS COUNT</th>${radarUp ? `<th class="hRadar">RADAR UPDATE</th>` : ""}</tr></thead><tbody>${rows}</tbody></table></div>`
 					: `<p class="muted hNone">${f.style} の変化はありません</p>`}
 			</details>`;
-		}).join("");
-		for (const d of $("#histBody").querySelectorAll("details.hSession")) {
-			d.addEventListener("toggle", () => { state.hsOpen[d.open ? "add" : "delete"](d.dataset.at); });
+		};
+		// 今月の回は今までどおり並べ、先月より前は月ごとのサマリにする。月を押すと、その月のグラフと回の一覧が開く（2026-12-24）
+		const monthKey = (t) => dayKey(t).slice(0, 7);
+		const thisMonth = monthKey(Date.now());
+		const months = new Map(); // 新しい月から（sessions が新しい順なので）
+		for (const s of sessions) {
+			const m = monthKey(s.at);
+			if (m === thisMonth) continue;
+			if (!months.has(m)) months.set(m, []);
+			months.get(m).push(s);
 		}
-		const sc = $("#histBody .hcScroll");
-		if (sc) sc.scrollLeft = sc.scrollWidth; // 新しい日（右端）を見せる
+		const monthHtml = (m, list) => {
+			const played = list.filter((s) => !s.baseline);
+			const days = new Set(played.map((s) => dayKey(s.at))).size;
+			const ch = played.flatMap((s) => s.changes.filter((x) => x.style === f.style));
+			const lampN = ch.filter((x) => x.lampUp).length;
+			const exN = ch.filter((x) => x.exDiff > 0).length;
+			const radarUp = played.some((s) => (s.radarUp || []).some((r) => r.style === f.style));
+			const [y, mo] = m.split("-");
+			const open = state.hmOpen.has(m) ? " open" : "";
+			return `<details class="hSession hMonth" data-month="${m}"${open}><summary><h3><span class="num">${y}年${Number(mo)}月</span><span>プレイ日数 <b class="num">${days}</b></span><span>ランプ更新 <b class="num">${lampN}</b></span><span>スコア更新 <b class="num">${exN}</b></span>${radarUp ? `<span class="hRadarUp">ノーツレーダー更新</span>` : ""}</h3></summary>
+				${histChartHtml(list, f.style, 31)}${list.map(sessionHtml).join("")}
+			</details>`;
+		};
+		$("#histBody").innerHTML = histChartHtml(sessions, f.style)
+			+ sessions.filter((s) => monthKey(s.at) === thisMonth).map(sessionHtml).join("")
+			+ [...months].map(([m, list]) => monthHtml(m, list)).join("");
+		const toRight = (root) => { for (const sc of root.querySelectorAll(".hcScroll")) sc.scrollLeft = sc.scrollWidth; }; // 新しい日（右端）を見せる
+		for (const d of $("#histBody").querySelectorAll("details.hSession")) {
+			d.addEventListener("toggle", (e) => {
+				if (e.target !== d) return;
+				if (d.dataset.month) { state.hmOpen[d.open ? "add" : "delete"](d.dataset.month); if (d.open) toRight(d); }
+				else state.hsOpen[d.open ? "add" : "delete"](d.dataset.at);
+			});
+		}
+		toRight($("#histBody"));
 	}
 	/** 詳細モーダル用: その譜面の変化を新しい順に */
 	function songHistoryHtml(c) {
@@ -954,11 +985,20 @@
 			// グラフの棒を押すと、その日の回（新しい順なのでその日の最後の回）を開いてスクロール
 			const col = e.target.closest(".hcCol");
 			const sec = col && document.querySelector(`#histBody .hSession[data-day="${col.dataset.day}"]`);
-			if (sec) { if (sec.tagName === "DETAILS") sec.open = true; sec.scrollIntoView({ behavior: "smooth", block: "start" }); }
+			if (sec) {
+				const month = sec.closest("details.hMonth"); // 先月より前の回は月の中にあるので、月も開く
+				if (month) month.open = true;
+				if (sec.tagName === "DETAILS") sec.open = true;
+				sec.scrollIntoView({ behavior: "smooth", block: "start" });
+			}
 		});
-		// グラフのツールチップ（その日の日付と件数）
+		// グラフのツールチップ（その日の日付と件数）。グラフは上と各月の中にあるので、マウスのあるグラフのものだけ出す
+		const hideTips = (keep) => { for (const t of document.querySelectorAll("#histBody .hcTip")) if (t !== keep) t.hidden = true; };
 		$("#histBody").addEventListener("mousemove", (e) => {
-			const tip = $("#histBody .hcTip"); if (!tip) return;
+			const chart = e.target.closest(".hChart");
+			const tip = chart && chart.querySelector(".hcTip");
+			hideTips(tip);
+			if (!tip) return;
 			const col = e.target.closest(".hcCol");
 			if (!col) { tip.hidden = true; return; }
 			const [date, lamp, ex] = col.dataset.tip.split("|");
@@ -968,7 +1008,7 @@
 			tip.style.left = Math.min(e.clientX - box.left + 12, box.width - tip.offsetWidth - 4) + "px";
 			tip.style.top = (e.clientY - box.top + 12) + "px";
 		});
-		$("#histBody").addEventListener("mouseleave", () => { const tip = $("#histBody .hcTip"); if (tip) tip.hidden = true; });
+		$("#histBody").addEventListener("mouseleave", () => hideTips(null));
 		$("#abModeSeg").addEventListener("click", (e) => { const b = e.target.closest("button"); if (b) { f().abMode = b.dataset.v; state.abCandN = 10; apply(); } });
 		$("#abUnplayed").addEventListener("click", () => { f().abUnplayed = !f().abUnplayed; apply(); });
 		$("#abCand").addEventListener("click", (e) => {

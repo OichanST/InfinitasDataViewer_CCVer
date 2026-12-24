@@ -170,6 +170,8 @@ details.hSession:not([open]) h3 { margin-bottom: 0; }
 details.hSession > summary h3::before { content: "▸"; color: var(--muted); font-size: 11px; width: 10px; }
 details.hSession[open] > summary h3::before { content: "▾"; }
 @media (min-width: 641px) { details.hSession > summary:hover h3 > .num { color: var(--accent); } }
+/* 先月より前の月のサマリ（2026-12-24）。開くと中にその月のグラフと回が並ぶので、中の枠は少し明るくして見分ける */
+.hMonth > .hSession, .hMonth > .hChart { background: var(--panel2); }
 .hTable { min-width: 560px; }
 .hTable th:first-child, .hTable th:nth-child(2) { text-align: left; }
 .hTable .hLamp { text-align: left; }
