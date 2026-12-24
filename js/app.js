@@ -263,7 +263,7 @@
 	}
 	const dayKey = (t) => { const d = new Date(t); return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`; };
 	/**
-	 * 日ごとの成果（ランプ更新・スコア更新の件数）の縦棒グラフ。遊んだ日だけを並べる（直近30日分、古い順）。
+	 * 日ごとの成果（ランプ更新・スコア更新の件数）の縦棒グラフ。遊んだ日だけを並べる（渡された回の新しい limit 日分、古い順。上のグラフは今月、各月の中はその月）。
 	 * 色は dataviz スキルの既定パレット 1・2 番（ビューアの背景 #070f27 に対して検証済み）
 	 */
 	function histChartHtml(sessions, style, limit = 30) {
@@ -372,8 +372,10 @@
 				${histChartHtml(list, f.style, 31)}${list.map(sessionHtml).join("")}
 			</details>`;
 		};
-		$("#histBody").innerHTML = histChartHtml(sessions, f.style)
-			+ sessions.filter((s) => monthKey(s.at) === thisMonth).map(sessionHtml).join("")
+		// 上のグラフも今月分だけ（先月より前は月を開くとその月のグラフが出る。2026-12-24）
+		const cur = sessions.filter((s) => monthKey(s.at) === thisMonth);
+		$("#histBody").innerHTML = histChartHtml(cur, f.style, 31)
+			+ cur.map(sessionHtml).join("")
 			+ [...months].map(([m, list]) => monthHtml(m, list)).join("");
 		const toRight = (root) => { for (const sc of root.querySelectorAll(".hcScroll")) sc.scrollLeft = sc.scrollWidth; }; // 新しい日（右端）を見せる
 		for (const d of $("#histBody").querySelectorAll("details.hSession")) {
